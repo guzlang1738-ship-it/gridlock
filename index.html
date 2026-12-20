@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0d1017">
+<title>Gridlock</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="/favicon-64.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta property="og:title" content="Gridlock">
+<meta property="og:description" content="Race your friends in custom lobbies. Join with a 6-letter code.">
+<meta property="og:image" content="/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,800&family=Barlow:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d1017;--panel:#161a23;--line:#2a303d;--ink:#f4f5f7;--dim:#8d95a6;--hot:#ff5a1f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:600 16px Barlow,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%}
+h1,h2,.big{font:italic 800 44px 'Barlow Condensed',Impact,sans-serif;margin:0;letter-spacing:.5px;text-transform:uppercase}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+.screen.on{display:flex}
+.sheet{margin-top:auto;background:linear-gradient(transparent,var(--bg) 18%);padding:28px 0 16px;display:flex;flex-direction:column;gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+button,input{font:inherit;color:var(--ink);border-radius:8px;border:1px solid var(--line);background:var(--panel);padding:12px 14px;min-height:48px}
+button.hot{background:var(--hot);color:#111;border-color:var(--hot);font:italic 800 24px 'Barlow Condensed',sans-serif;text-transform:uppercase}
+button.sel{border-color:var(--hot);background:#2a1a14}
+input{width:100%}
+input.code{text-transform:uppercase;letter-spacing:8px;font:800 30px 'Barlow Condensed',sans-serif;text-align:center}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.dim{color:var(--dim)}
+.top{display:flex;align-items:center;gap:10px;padding-top:12px}
+.sw{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.sw i{aspect-ratio:1;border-radius:6px;border:2px solid transparent}
+.sw i.sel{border-color:#fff}
+.plist{display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow:auto}
+.p{display:flex;align-items:center;gap:10px}
+.p b{width:22px;height:22px;border-radius:50%;border:2px solid #fff3}
+.p span.r{margin-left:auto}
+#hud{pointer-events:none;position:fixed;inset:0;display:none}
+#hud.on{display:block}
+#hud .tl{position:absolute;top:calc(env(safe-area-inset-top) + 10px);left:14px;font:italic 800 34px 'Barlow Condensed';line-height:1}
+#hud .tr{position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:14px;text-align:right;font:italic 800 28px 'Barlow Condensed'}
+#count{position:absolute;inset:0;display:grid;place-items:center;font:italic 800 140px 'Barlow Condensed';color:var(--hot)}
+#pads{position:fixed;left:0;right:0;bottom:0;padding:0 14px calc(env(safe-area-inset-bottom) + 14px);display:none;justify-content:space-between;pointer-events:none}
+#pads.on{display:flex}
+#pads div{display:flex;gap:10px;pointer-events:auto}
+#pads button{width:84px;height:84px;font-size:28px;opacity:.85;user-select:none}
+#toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:8px;display:none;z-index:9}
+</style></head><body>
+<canvas id="c"></canvas>
+
+<!-- MENU -->
+<div class="screen on" id="menu">
+  <div class="top"><img src="/icon-192.png" width="44" height="44" alt="" style="border-radius:10px"><h1>Gridlock</h1></div>
+  <div class="sheet">
+    <input id="name" maxlength="16" placeholder="Your name">
+    <button class="hot" id="create">Create lobby</button>
+    <div class="row"><input id="joincode" class="code" maxlength="6" placeholder="CODE"><button id="join" style="flex:0 0 35%">Join</button></div>
+    <button id="menuGarage">Garage</button>
+  </div>
+</div>
+
+<!-- LOBBY -->
+<div class="screen" id="lobby">
+  <div class="top"><button id="leave">Leave</button><span class="dim" style="margin-left:auto" id="count2"></span></div>
+  <div style="text-align:center;margin-top:8px"><div class="dim">Lobby code — share with friends</div><div class="big" id="lcode" style="font-size:72px;letter-spacing:10px;color:var(--hot)"></div></div>
+  <div class="sheet">
+    <div class="card plist" id="plist"></div>
+    <div class="row"><button id="lobbyGarage">Customize car</button><button id="ready">Ready</button></div>
+    <button class="hot" id="start">Start race</button>
+  </div>
+</div>
+
+<!-- GARAGE -->
+<div class="screen" id="garage">
+  <div class="top"><button id="gBack">Back</button><button class="hot" style="margin-left:auto;font-size:20px" id="gSave">Save &amp; exit</button></div>
+  <div class="sheet card" style="padding:12px;border-radius:14px 14px 0 0;margin:auto -16px 0;background:var(--bg)">
+    <div class="dim">Paint</div><div class="sw" id="sw"></div>
+    <input id="hex" placeholder="#1f3fd0" maxlength="7">
+    <div class="dim">Finish</div><div class="row" style="flex-wrap:wrap" id="fin"></div>
+    <div class="row"><button id="stripeT">Stripe</button><input type="color" id="stripeC" style="padding:4px"><input type="color" id="wheelC" style="padding:4px" title="Wheels"></div>
+  </div>
+</div>
+
+<!-- RACE -->
+<div id="hud"><div class="tl" id="pos"></div><div class="tr"><div id="lap"></div><div id="time" class="dim"></div></div><div id="count"></div></div>
+<div id="pads"><div><button id="bL">◀</button><button id="bR">▶</button></div><div><button id="bB">▮▮</button><button id="bG" class="hot">▲</button></div></div>
+<div class="screen" id="results"><div class="top"><h2>Results</h2></div><div class="sheet"><div class="card plist" id="rlist"></div><button class="hot" id="again">Back to lobby</button></div></div>
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $ = s => document.querySelector(s), show = id => { document.querySelectorAll('.screen').forEach(e => e.classList.toggle('on', e.id === id)); $('#hud').classList.toggle('on', id === 'race'); $('#pads').classList.toggle('on', id === 'race'); };
+const toast = m => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 2500); };
+
+/* ---------- state ---------- */
+const COLORS = ['#f4f1ea','#8fd3e0','#ff5a1f','#131821','#b9bfca','#14808a','#b3242f','#3a3d44','#d2c2a4','#2a52d6','#c4703c','#26345f','#dbe8f2','#1e5a3f','#e497b0','#5a3a73'];
+const FINISHES = { solid:[0,.45], metallic:[.8,.3], matte:[0,.95], pearl:[.35,.15], chrome:[1,.05], chameleon:[.7,.2] };
+const me = { id: null, name: localStorage.gl_name || 'Driver' + (10 + Math.random()*90|0), car: JSON.parse(localStorage.gl_car || 'null') || { color:'#2a52d6', finish:'metallic', stripe:'#ffffff', stripeOn:true, wheel:'#222222' } };
+let lobby = null, ws = null, mode = 'menu', draft = null, wantReady = false;
+$('#name').value = me.name;
+
+/* ---------- three.js ---------- */
+const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, .1, 900);
+const resize = () => { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
+addEventListener('resize', resize); resize();
+// sky + reflection map (gives chrome/metallic something to reflect)
+const sky = document.createElement('canvas'); sky.width = 256; sky.height = 128;
+{ const g = sky.getContext('2d'), gr = g.createLinearGradient(0,0,0,128); gr.addColorStop(0,'#9ec6ff'); gr.addColorStop(.5,'#e8eef5'); gr.addColorStop(.52,'#333'); gr.addColorStop(1,'#111'); g.fillStyle = gr; g.fillRect(0,0,256,128); g.fillStyle='#fff'; g.fillRect(40,20,40,8); g.fillRect(170,30,60,6); }
+const env = new THREE.CanvasTexture(sky); env.mapping = THREE.EquirectangularReflectionMapping;
+scene.background = new THREE.Color(0x0d1017); scene.fog = new THREE.Fog(0x0d1017, 120, 480);
+scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x222233, .9));
+const sun = new THREE.DirectionalLight(0xffffff, .9); sun.position.set(40, 80, 30); scene.add(sun);
+
+/* ---------- car ---------- */
+function paintMat(car) { const [m, r] = FINISHES[car.finish];
+  return new THREE.MeshPhysicalMaterial({ color: car.color, metalness: m, roughness: r, envMap: env, envMapIntensity: 1.2, clearcoat: car.finish === 'pearl' ? 1 : 0 }); }
+function buildCar(car) {
+  const g = new THREE.Group(), paint = paintMat(car), dark = new THREE.MeshStandardMaterial({ color: 0x0a0c10, roughness: .3, envMap: env });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+  add(new THREE.BoxGeometry(1.9, .55, 4.3), paint, 0, .6, 0);                 // body
+  add(new THREE.BoxGeometry(1.6, .5, 2.0), dark, 0, 1.1, -.2);                // glass
+  add(new THREE.BoxGeometry(1.5, .12, 1.7), paint, 0, 1.38, -.2);             // roof
+  add(new THREE.BoxGeometry(2.1, .1, .5), paint, 0, 1.25, -2.0);              // wing
+  add(new THREE.BoxGeometry(1.7, .25, .3), dark, 0, .4, 2.2);                 // splitter
+  if (car.stripeOn) { const sm = new THREE.MeshStandardMaterial({ color: car.stripe, roughness: .4 });
+    add(new THREE.BoxGeometry(.45, .02, 4.31), sm, 0, .89, 0); }
+  const wm = new THREE.MeshStandardMaterial({ color: car.wheel, metalness: .8, roughness: .3, envMap: env });
+  g.userData.wheels = [[-1,1.4],[1,1.4],[-1,-1.4],[1,-1.4]].map(([sx, z]) => {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, .3, 18), wm); w.rotation.z = Math.PI/2; w.position.set(sx*.98, .42, z); g.add(w); return w; });
+  g.userData.paint = paint; g.userData.chameleon = car.finish === 'chameleon';
+  return g;
+}
+const tick = (car, t) => { if (car.userData.chameleon) car.userData.paint.color.setHSL((t*.0002) % 1, .8, .45); };
+function swapCar(holder, spec) { if (holder.car) scene.remove(holder.car); holder.car = buildCar(spec); scene.add(holder.car); return holder.car; }
+
+/* ---------- track ---------- */
+const N = 480;
+const curve = new THREE.CatmullRomCurve3([[0,-150],[130,-170],[230,-80],[210,40],[110,90],[120,190],[0,250],[-140,200],[-190,60],[-120,-60]].map(([x, z]) => new THREE.Vector3(x, 0, z)), true);
+const pts = curve.getSpacedPoints(N).slice(0, N);
+const tan = pts.map((p, i) => pts[(i+1) % N].clone().sub(pts[(i+N-1) % N]).normalize());
+const WIDTH = 16; let trackMesh = null;
+function buildTrack() {
+  if (trackMesh) return;
+  trackMesh = new THREE.Group();
+  const pos = [], idx = [], col = [];
+  for (let i = 0; i <= N; i++) { const p = pts[i % N], t = tan[i % N], nx = t.z, nz = -t.x;
+    for (const s of [-1, 1]) { pos.push(p.x + nx*WIDTH/2*s, .02, p.z + nz*WIDTH/2*s); const c = (i >> 2) % 2 ? .22 : .2; col.push(c,c,c+.02); }
+    if (i < N) { const a = i*2; idx.push(a, a+1, a+2, a+1, a+3, a+2); } }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+  trackMesh.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: THREE.DoubleSide })));
+  // kerbs
+  const kg = new THREE.BoxGeometry(1, .06, 3), km = [new THREE.MeshBasicMaterial({ color: 0xd22 }), new THREE.MeshBasicMaterial({ color: 0xfff })];
+  for (let i = 0; i < N; i += 2) { const p = pts[i], t = tan[i]; for (const s of [-1, 1]) { const k = new THREE.Mesh(kg, km[(i >> 1) % 2]); k.position.set(p.x + t.z*(WIDTH/2+.5)*s, .05, p.z - t.x*(WIDTH/2+.5)*s); k.rotation.y = Math.atan2(t.x, t.z); trackMesh.add(k); } }
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshStandardMaterial({ color: 0x1d3a2a, roughness: 1 })); ground.rotation.x = -Math.PI/2; ground.position.y = -.05; trackMesh.add(ground);
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(WIDTH, 2), new THREE.MeshBasicMaterial({ color: 0xffffff })); line.rotation.x = -Math.PI/2; line.position.set(pts[0].x, .06, pts[0].z); line.rotation.z = -Math.atan2(tan[0].x, tan[0].z) + Math.PI/2 * 0; trackMesh.add(line);
+  scene.add(trackMesh);
+}
+
+/* ---------- networking ---------- */
+function connect() {
+  return new Promise((res, rej) => {
+    if (ws && ws.readyState === 1) return res();
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+    ws.onopen = res; ws.onerror = () => { toast('Cannot reach server'); rej(); };
+    ws.onclose = () => { if (mode !== 'menu') { toast('Disconnected'); toMenu(); } };
+    ws.onmessage = e => onMsg(JSON.parse(e.data));
+  });
+}
+const tx = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+function onMsg(m) {
+  if (m.t === 'hello') me.id = m.id;
+  else if (m.t === 'err') toast(m.msg);
+  else if (m.t === 'lobby') { const was = lobby; lobby = m; if (mode === 'menu' || mode === 'lobby') { mode = 'lobby'; renderLobby(); show('lobby'); } if (was && was.phase === 'racing' && m.phase === 'lobby' && mode === 'race') {} }
+  else if (m.t === 'go') startRace(m);
+  else if (m.t === 'snap') race && m.cars.forEach(c => { if (c.id !== me.id) race.remote[c.id] = Object.assign(race.remote[c.id] || {}, c); });
+  else if (m.t === 'results') showResults(m.results);
+}
+const mk = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; return e; };
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]));
+function renderLobby() {
+  $('#lcode').textContent = lobby.code; $('#count2').textContent = lobby.players.length + ' / ' + lobby.max + ' drivers';
+  const l = $('#plist'); l.innerHTML = '';
+  lobby.players.forEach(p => l.append(mk('div', 'p', `<b style="background:${p.car.color}"></b>${esc(p.name)}${p.id === lobby.host ? ' <span class="dim">(host)</span>' : ''}<span class="r ${p.ready ? '' : 'dim'}">${p.ready ? 'Ready' : 'Waiting'}</span>`)));
+  const host = lobby.host === me.id; $('#start').style.display = host ? '' : 'none'; $('#ready').style.display = host ? 'none' : '';
+  $('#start').textContent = 'Start race (' + lobby.players.length + ')';
+}
+$('#create').onclick = async () => { saveName(); await connect().catch(() => {}); tx({ t: 'create', name: me.name, car: me.car }); };
+$('#join').onclick = async () => { const c = $('#joincode').value.trim(); if (c.length !== 6) return toast('Enter the 6-letter code'); saveName(); await connect().catch(() => {}); tx({ t: 'join', code: c, name: me.name, car: me.car }); };
+$('#leave').onclick = () => { tx({ t: 'leave' }); lobby = null; toMenu(); };
+$('#ready').onclick = () => { wantReady = !wantReady; $('#ready').classList.toggle('sel', wantReady); tx({ t: 'ready', v: wantReady }); };
+$('#start').onclick = () => tx({ t: 'start' });
+const saveName = () => { me.name = $('#name').value.trim() || me.name; localStorage.gl_name = me.name; };
+function toMenu() { mode = 'menu'; show('menu'); stopRace(); garageView(true); }
+
+/* ---------- garage ---------- */
+const holder = {}; let spin = 0, backTo = 'menu';
+function garageView(idle) { if (trackMesh) trackMesh.visible = false; scene.fog.near = 40; scene.fog.color.set(0x0d1017); scene.background = new THREE.Color(0x0d1017); scene.environment = null; swapCar(holder, idle ? me.car : draft || me.car); holder.car.position.set(0, 0, 0); holder.car.visible = true; }
+function openGarage(from) { backTo = from; draft = JSON.parse(JSON.stringify(me.car)); mode = 'garage'; garageView(); drawGarageUI(); show('garage'); }
+function drawGarageUI() {
+  const sw = $('#sw'); sw.innerHTML = ''; COLORS.forEach(c => { const i = mk('i', draft.color === c ? 'sel' : '', ''); i.style.background = c; i.onclick = () => { draft.color = c; $('#hex').value = c; refit(); }; sw.append(i); });
+  const f = $('#fin'); f.innerHTML = ''; Object.keys(FINISHES).forEach(k => { const b = mk('button', draft.finish === k ? 'sel' : '', k[0].toUpperCase() + k.slice(1)); b.style.flex = '1 0 30%'; b.onclick = () => { draft.finish = k; refit(); }; f.append(b); });
+  $('#stripeT').classList.toggle('sel', draft.stripeOn); $('#stripeC').value = draft.stripe; $('#wheelC').value = draft.wheel; $('#hex').value = draft.color;
+}
+function refit() { swapCar(holder, draft); drawGarageUI(); }
+$('#hex').oninput = e => { if (/^#[0-9a-f]{6}$/i.test(e.target.value)) { draft.color = e.target.value; swapCar(holder, draft); } };
+$('#stripeT').onclick = () => { draft.stripeOn = !draft.stripeOn; refit(); };
+$('#stripeC').oninput = e => { draft.stripe = e.target.value; swapCar(holder, draft); };
+$('#wheelC').oninput = e => { draft.wheel = e.target.value; swapCar(holder, draft); };
+$('#gSave').onclick = () => { me.car = draft; localStorage.gl_car = JSON.stringify(me.car); tx({ t: 'car', car: me.car }); closeGarage(); };
+$('#gBack').onclick = closeGarage;
+function closeGarage() { mode = backTo; show(backTo); garageView(true); }
+$('#menuGarage').onclick = () => openGarage('menu');
+$('#lobbyGarage').onclick = () => openGarage('lobby');
+
+/* ---------- race ---------- */
+const LAPS = 3; let race = null;
+const input = { l: 0, r: 0, g: 0, b: 0 };
+const bind = (id, k) => { const e = $(id); e.onpointerdown = ev => { ev.preventDefault(); input[k] = 1; }; ['pointerup','pointerleave','pointercancel'].forEach(n => e.addEventListener(n, () => input[k] = 0)); };
+bind('#bL','l'); bind('#bR','r'); bind('#bG','g'); bind('#bB','b');
+const keys = { ArrowLeft:'l', a:'l', ArrowRight:'r', d:'r', ArrowUp:'g', w:'g', ArrowDown:'b', s:'b' };
+addEventListener('keydown', e => keys[e.key] && (input[keys[e.key]] = 1)); addEventListener('keyup', e => keys[e.key] && (input[keys[e.key]] = 0));
+
+function startRace(m) {
+  stopRace(); buildTrack(); trackMesh.visible = true; scene.environment = null; scene.background = new THREE.Color(0x9ec6ff); scene.fog.color.set(0x9ec6ff); scene.fog.near = 150;
+  if (holder.car) holder.car.visible = false;
+  mode = 'race'; show('race'); $('#results').classList.remove('on');
+  const meshes = {}, remote = {};
+  m.order.forEach((id, i) => {
+    const pl = lobby.players.find(p => p.id === id); if (!pl) return;
+    const row = i >> 1, side = (i % 2 ? 1 : -1) * 3.6, k = (N - 8 - row * 7 + N * 4) % N, p = pts[k], t = tan[k];
+    const car = buildCar(pl.car); car.position.set(p.x + t.z * side, 0, p.z - t.x * side); car.rotation.y = Math.atan2(t.x, t.z); scene.add(car);
+    meshes[id] = { car, name: pl.name, start: { x: car.position.x, z: car.position.z, h: car.rotation.y } };
+  });
+  const s = meshes[me.id].start;
+  race = { meshes, remote, x: s.x, z: s.z, h: s.h, v: 0, idx: N - 8, lap: 0, maxIdx: 0, t0: performance.now() + 4000, go: false, done: false, last: performance.now(), sendT: 0, total: m.order.length };
+  $('#count').textContent = '';
+}
+function stopRace() { if (!race) return; Object.values(race.meshes).forEach(o => scene.remove(o.car)); race = null; }
+function nearest(x, z, from) {
+  let best = 1e9, bi = from; for (let d = -20; d <= 20; d++) { const i = (from + d + N) % N, dx = pts[i].x - x, dz = pts[i].z - z, q = dx*dx + dz*dz; if (q < best) { best = q; bi = i; } }
+  return [bi, Math.sqrt(best)];
+}
+const fmt = t => { const m = t / 60000 | 0, s = (t % 60000) / 1000; return m + ':' + s.toFixed(3).padStart(6, '0'); };
+function stepRace(now) {
+  const R = race, dt = Math.min((now - R.last) / 1000, .05); R.last = now;
+  const left = (R.t0 - now) / 1000;
+  if (left > 0) { $('#count').textContent = Math.ceil(left); } else { if (!R.go) { R.go = true; $('#count').textContent = 'GO'; setTimeout(() => R.go && ($('#count').textContent = ''), 800); } }
+  if (R.go && !R.done) {
+    const [i, d] = nearest(R.x, R.z, R.idx), off = d > WIDTH / 2 + 1;
+    if (R.idx > N * .85 && i < N * .15) R.lap++; else if (R.idx < N * .15 && i > N * .85) R.lap--;
+    R.idx = i;
+    const max = off ? 22 : 62;
+    R.v += ((input.g ? 28 : 0) - (input.b ? 50 : 0) - R.v * (off ? .9 : .12)) * dt;
+    R.v = Math.max(-10, Math.min(R.v, max));
+    const steer = (input.l - input.r) * 1.9 * Math.min(1, Math.abs(R.v) / 14) * Math.sign(R.v || 1);
+    R.h += steer * dt; R.x += Math.sin(R.h) * R.v * dt; R.z += Math.cos(R.h) * R.v * dt;
+    if (R.lap > LAPS) { R.done = true; tx({ t: 'fin', time: now - R.t0 }); }
+  }
+  const mine = R.meshes[me.id].car; mine.position.set(R.x, 0, R.z); mine.rotation.y = R.h;
+  const prog = R.lap * N + R.idx;
+  R.sendT += dt; if (R.sendT > 1/15) { R.sendT = 0; tx({ t: 's', x: R.x, z: R.z, h: R.h, v: R.v, p: prog }); }
+  const ranks = [{ id: me.id, p: prog }];
+  for (const id in R.remote) { const r = R.remote[id], o = R.meshes[id]; if (!o) continue; const c = o.car;
+    c.position.x += (r.x - c.position.x) * .25; c.position.z += (r.z - c.position.z) * .25; let dh = r.h - c.rotation.y; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); c.rotation.y += dh * .25; ranks.push({ id, p: r.p }); }
+  ranks.sort((a, b) => b.p - a.p);
+  Object.values(R.meshes).forEach(o => { tick(o.car, now); o.car.userData.wheels.forEach(w => w.rotation.x += (R.v || 0) * dt * .5); });
+  $('#pos').textContent = 'P' + (ranks.findIndex(r => r.id === me.id) + 1) + '/' + R.total;
+  $('#lap').textContent = 'Lap ' + Math.min(Math.max(R.lap, 1), LAPS) + '/' + LAPS;
+  $('#time').textContent = R.go ? fmt(R.done ? R.fin || (R.fin = now - R.t0) : now - R.t0) : '';
+  // chase camera
+  const bx = R.x - Math.sin(R.h) * 9, bz = R.z - Math.cos(R.h) * 9;
+  cam.position.x += (bx - cam.position.x) * .12; cam.position.z += (bz - cam.position.z) * .12; cam.position.y = 4.2 + R.v * .01;
+  cam.lookAt(R.x + Math.sin(R.h) * 6, 1, R.z + Math.cos(R.h) * 6);
+}
+function showResults(list) {
+  const l = $('#rlist'); l.innerHTML = ''; list.forEach((r, i) => l.append(mk('div', 'p', `<span>${i + 1}.</span> ${esc(r.name)}<span class="r">${fmt(r.time)}</span>`)));
+  if (me.id && list.some(r => r.id === me.id)) setTimeout(() => $('#results').classList.add('on'), 400);
+}
+$('#again').onclick = () => { if (lobby && lobby.host === me.id) tx({ t: 'back' }); stopRace(); mode = 'lobby'; show('lobby'); garageView(true); };
+
+/* ---------- main loop ---------- */
+holder.car = null; garageView(true);
+(function loop(now) {
+  requestAnimationFrame(loop);
+  if (race && mode === 'race') stepRace(now);
+  else { spin += .008; if (holder.car) { holder.car.rotation.y = spin; tick(holder.car, now); }
+    const garage = mode === 'garage'; cam.position.set(Math.sin(spin * .3) * 2, garage ? 3 : 2.6, garage ? 9 : 8); cam.lookAt(0, 1, 0); if (garage) cam.position.y = 3.2; }
+  renderer.render(scene, cam);
+})(0);
+</script></body></html>
